@@ -1,0 +1,31 @@
+{
+  "name": "neutrinolens",
+  "version": "1.0.0",
+  "description": "NeutrinoLens — Cross-platform QNX SDP 8.0 Host Analysis Suite: traceprinter kernel timeline & priority-inversion detector, mkifs .build linter, slog2info correlator, APS budget simulator, and interactive Codelab.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "neutrinolens": "./bin/neutrinolens.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check server.mjs bin/neutrinolens.mjs src/trace-parser.js src/ifs-linter.js src/slog2-parser.js src/aps-simulator.js src/samples.js src/exporters.js src/app.js",
+    "demo": "node bin/neutrinolens.mjs demo"
+  },
+  "keywords": [
+    "qnx",
+    "qnx-8",
+    "neutrino",
+    "rtos",
+    "traceprinter",
+    "mkifs",
+    "slog2",
+    "secpol",
+    "aps",
+    "sarif"
+  ]
+}

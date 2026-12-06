@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NeutrinoLens — QNX SDP 8.0 Host Analysis Suite</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">NL</div>
+      <div>
+        <h1>NeutrinoLens</h1>
+        <div class="brand-sub">QNX SDP 8.0 Host Analysis Suite — Zero-Dependency RTOS Diagnostics</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill-badge">QNX 8.0 • Host Tool</span>
+      <span class="pill-badge">100% Client-Side</span>
+      <a class="btn btn-primary" href="./codelab.html">Interactive 6-Module Codelab →</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="notice-banner">
+      <span>
+        <strong>Local-first host workbench:</strong> Drop real QNX 8.0 <code>traceprinter</code>, <code>mkifs</code> <code>.build</code>, or <code>slog2info</code> outputs directly into your browser — nothing leaves your machine. Built-in presets are synthetic reference captures matching authentic QNX SDP 8.0 formats.
+      </span>
+      <span class="muted">Also ships as CLI: <code>npx neutrinolens demo</code></span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="NeutrinoLens Workbenches">
+      <button class="tab-btn active" data-tab="trace" role="tab" aria-selected="true">1. Kernel Trace Analyzer</button>
+      <button class="tab-btn" data-tab="ifs" role="tab" aria-selected="false">2. mkifs .build Linter &amp; Secpol</button>
+      <button class="tab-btn" data-tab="slog2" role="tab" aria-selected="false">3. slog2info Correlator</button>
+      <button class="tab-btn" data-tab="aps" role="tab" aria-selected="false">4. APS Budget Simulator</button>
+      <button class="tab-btn" data-tab="export" role="tab" aria-selected="false">5. CI Exports (SARIF / MD)</button>
+    </nav>
+
+    <!-- TAB 1: TRACEPRINTER KERNEL TRACE ANALYZER -->
+    <section id="tab-trace" class="tab-panel active" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>QNX 8.0 <code>traceprinter</code> Input Stream</h2>
+            <div class="muted" id="trace-preset-desc">Load a reference capture, upload a <code>traceprinter -f trace.kev</code> text dump, or paste lines below.</div>
+          </div>
+          <div class="controls">
+            <select id="trace-preset" aria-label="Trace reference preset">
+              <option value="adasInversion">ADAS Braking — Priority Inversion &amp; IRQ Spike</option>
+              <option value="healthyServo">Robotics Servo — Clean Priority Inheritance</option>
+            </select>
+            <label class="btn file-label">
+              Upload .txt/.log
+              <input id="trace-file" type="file" accept=".txt,.log,.trace" />
+            </label>
+            <label class="muted" for="trace-slow-ipc">Slow IPC (µs):</label>
+            <input id="trace-slow-ipc" type="number" value="1000" min="10" step="50" />
+            <button id="trace-run" class="btn btn-primary" type="button">Analyze Trace</button>
+          </div>
+        </div>
+        <textarea id="trace-input" class="code-input" spellcheck="false" aria-label="traceprinter output"></textarea>
+      </div>
+
+      <div id="trace-kpis" class="kpi-grid"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>SMP Multi-Core Gantt Execution Timeline</h3>
+            <div class="muted">Per-CPU <code>THRUNNING</code> slices with red anomaly markers (<code>QNX-RT-001</code> priority inversions, IRQ spikes, slow IPC).</div>
+          </div>
+          <span class="muted" id="trace-scale-note"></span>
+        </div>
+        <div id="trace-gantt" class="svg-wrap"></div>
+        <div id="trace-legend" class="legend"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Real-Time Anomalies &amp; Priority Inversion Diagnostics</h3>
+          <span class="muted">QNX 8.0 256-level priority scale (0..255)</span>
+        </div>
+        <div id="trace-anomalies" class="alert-list"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3><code>MsgSend → MsgReply</code> IPC Call Edges</h3>
+          </div>
+          <div class="table-wrap" id="trace-ipc-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Hardware IRQ Latency Percentiles (µs)</h3>
+          </div>
+          <div class="table-wrap" id="trace-irq-table"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>Thread CPU Utilization</h3>
+          </div>
+          <div class="table-wrap" id="trace-threads-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Kernel Call (<code>KER_CALL</code>) Histogram</h3>
+          </div>
+          <div class="table-wrap" id="trace-kercall-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MKIFS .BUILD LINTER -->
+    <section id="tab-ifs" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2><code>mkifs</code> OS Image <code>.build</code> Static Linter (12 Rules)</h2>
+            <div class="muted">Checks QNX 7.x → 8.0 migration (<code>io-pkt*</code> → <code>io-sock</code>), APS module wiring, <code>secpolpush</code>, permissions, and debug daemons.</div>
+          </div>
+          <div class="controls">
+            <select id="ifs-preset" aria-label="Buildfile preset">
+              <option value="legacyInsecure">Legacy QNX 7.x-style (Multiple Issues)</option>
+              <option value="hardenedQnx8">Hardened QNX 8.0 (APS + Secpol + io-sock)</option>
+            </select>
+            <select id="ifs-profile" aria-label="Audit profile">
+              <option value="production">Profile: Production</option>
+              <option value="development">Profile: Development</option>
+            </select>
+            <label class="btn file-label">
+              Upload .build
+              <input id="ifs-file" type="file" accept=".build,.txt,.bld" />
+            </label>
+            <button id="ifs-run" class="btn btn-primary" type="button">Lint Buildfile</button>
+          </div>
+        </div>
+        <textarea id="ifs-input" class="code-input" spellcheck="false" aria-label="mkifs buildfile source"></textarea>
+      </div>
+
+      <div class="card" id="ifs-score-card"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Rule Findings (<code>QNX-IFS-001..012</code>)</h3>
+          <span class="muted" id="ifs-counts-label"></span>
+        </div>
+        <div class="table-wrap" id="ifs-findings-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Generated Starter QNX 8.0 <code>secpolcompile</code> Policy</h3>
+            <div class="muted">Derived automatically from background services and <code>on -T &lt;type&gt;</code> directives in your <code>.build</code> file.</div>
+          </div>
+          <button id="copy-secpol" class="btn" type="button">Copy .secpol</button>
+        </div>
+        <pre id="ifs-secpol-out" class="code-out"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 3: SLOG2INFO CORRELATOR -->
+    <section id="tab-slog2" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2><code>slog2info</code> Structured Log Parser &amp; Trace Correlator</h2>
+            <div class="muted">Aligns <code>SHUTDOWN</code>/<code>CRITICAL</code>/<code>ERROR</code>/<code>WARNING</code> logs against anomalies in your currently loaded Tab 1 kernel trace.</div>
+          </div>
+          <div class="controls">
+            <label class="btn file-label">
+              Upload .log
+              <input id="slog-file" type="file" accept=".log,.txt" />
+            </label>
+            <select id="slog-sev-filter" aria-label="Filter severity">
+              <option value="ALL">All Severities</option>
+              <option value="SEVERE">CRITICAL / ERROR / SHUTDOWN</option>
+              <option value="WARNING">WARNING+</option>
+              <option value="INFO">INFO / NOTICE</option>
+            </select>
+            <label class="muted" for="slog-window">Window (µs):</label>
+            <input id="slog-window" type="number" value="2000" min="50" step="100" />
+            <button id="slog-load-sample" class="btn" type="button">Load Sample</button>
+            <button id="slog-run" class="btn btn-primary" type="button">Parse &amp; Correlate</button>
+          </div>
+        </div>
+        <textarea id="slog-input" class="code-input" spellcheck="false" aria-label="slog2info output"></textarea>
+      </div>
+
+      <div id="slog-kpis" class="kpi-grid"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Cross-Artifact Correlations (<code>slog2info</code> ↔ Kernel Trace Anomalies)</h3>
+          <span class="muted">Matches severe log entries within ±window µs of detected trace anomalies</span>
+        </div>
+        <div id="slog-corr-list" class="alert-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Parsed <code>slog2info</code> Records</h3>
+        </div>
+        <div class="table-wrap" id="slog-records-table"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: APS BUDGET SIMULATOR -->
+    <section id="tab-aps" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Adaptive Partitioning Scheduler (APS) Budget Simulator</h2>
+            <div class="muted">Models QNX 8.0 work-conserving slack redistribution, overload guarantee protection, and critical-budget bankruptcy policies.</div>
+          </div>
+          <div class="controls">
+            <select id="aps-preset" aria-label="APS preset"></select>
+            <label class="muted" for="aps-window">Window (ms):</label>
+            <input id="aps-window" type="number" value="100" min="8" max="400" />
+            <label class="muted" for="aps-policy">Bankruptcy:</label>
+            <select id="aps-policy" aria-label="Bankruptcy policy"></select>
+            <button id="aps-add-row" class="btn" type="button">+ Partition</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="aps-editor-wrap"></div>
+        <div id="aps-validation" class="alert-list" style="margin-top:12px;"></div>
+      </div>
+
+      <div id="aps-kpis" class="kpi-grid"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>APS Granted % vs. Unpartitioned Strict-Priority % vs. Budget %</h3>
+            <div class="muted">Visualizes how APS guarantees minimum CPU under overload while preventing runaway medium/high threads from starving safety tasks.</div>
+          </div>
+        </div>
+        <div id="aps-chart" class="svg-wrap"></div>
+        <div class="legend">
+          <span class="legend-item"><span class="swatch" style="background:#64748b"></span>Configured Budget %</span>
+          <span class="legend-item"><span class="swatch" style="background:#22d3ee"></span>APS Granted % (Guaranteed + Slack)</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b"></span>No-APS Strict-Priority %</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>Partition Simulation Results</h3>
+          </div>
+          <div class="table-wrap" id="aps-results-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Generated <code>sched_aps</code> <code>.build</code> Snippet</h3>
+            <button id="copy-aps" class="btn" type="button">Copy Snippet</button>
+          </div>
+          <pre id="aps-snippet-out" class="code-out"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: EXPORTS -->
+    <section id="tab-export" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>CI/CD Report Exports — SARIF 2.1.0, Markdown &amp; JSON Bundle</h2>
+            <div class="muted">Combines live results from Tabs 1–4 for GitHub Code Scanning (<code>github/codeql-action/upload-sarif</code>) and PR audit comments.</div>
+          </div>
+          <div class="controls">
+            <button id="dl-sarif" class="btn btn-primary" type="button">Download neutrinolens.sarif</button>
+            <button id="dl-md" class="btn" type="button">Download neutrinolens-report.md</button>
+            <button id="dl-json" class="btn" type="button">Download neutrinolens-bundle.json</button>
+            <a class="btn btn-amber" href="./codelab.html">Open Interactive Codelab →</a>
+          </div>
+        </div>
+        <div class="controls" style="margin-bottom:10px;">
+          <button class="btn export-view-btn" data-fmt="md" type="button">Preview Markdown</button>
+          <button class="btn export-view-btn" data-fmt="sarif" type="button">Preview SARIF 2.1.0</button>
+          <button class="btn export-view-btn" data-fmt="json" type="button">Preview JSON Bundle</button>
+          <button id="copy-export" class="btn" type="button">Copy Preview</button>
+        </div>
+        <pre id="export-preview" class="code-out" style="max-height:520px;"></pre>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <span>NeutrinoLens v1.0.0 — MIT Licensed Open-Source Host Tool for QNX SDP 8.0</span>
+      <span>
+        <a href="./codelab.html">6-Module QNX 8.0 Codelab</a> • Zero external dependencies • All analysis executes locally in ES modules
+      </span>
+    </footer>
+  </main>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

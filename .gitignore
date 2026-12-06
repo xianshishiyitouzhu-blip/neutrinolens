@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+*.kev
+*.ifs
+*.o
+secpol.bin
+.env
+.env.*

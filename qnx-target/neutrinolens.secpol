@@ -1,0 +1,24 @@
+# QNX SDP 8.0 Least-Privilege Security Policy for NeutrinoLens Reference Image
+# Compile with: secpolcompile -i neutrinolens.secpol -o secpol.bin
+# Validate abilities in integration with `secpolgenerate` before production lockdown.
+
+begin_policy
+  default_type root_t
+
+  type slogger2_t;
+  allow slogger2_t self:ability { pathspace chroot };
+  allow_attach slogger2_t /dev/slog2;
+
+  type io_sock_t;
+  allow io_sock_t self:ability { io interrupt mem_phys pathspace };
+  allow_attach io_sock_t /dev/socket;
+  allow io_sock_t /dev/slog2:channel connect;
+
+  type ipc_probe_t;
+  allow ipc_probe_t self:ability { nonroot priority traceevent };
+  allow ipc_probe_t /dev/slog2:channel connect;
+
+  type console_t;
+  allow console_t self:ability { nonroot traceevent };
+  allow console_t /dev/slog2:channel connect;
+end_policy

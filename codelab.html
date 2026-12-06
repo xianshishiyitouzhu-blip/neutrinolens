@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QNX 8.0 Real-Time Systems Codelab — NeutrinoLens</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">NL</div>
+      <div>
+        <h1>QNX 8.0 Real-Time Diagnostics Codelab</h1>
+        <div class="brand-sub">6 Hands-On Modules: Priority Inversion, <code>tracelogger</code>, <code>mkifs</code>, <code>secpol</code>, <code>slog2</code> &amp; APS</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill-badge" id="cl-badge">0 / 6 Completed</span>
+      <a class="btn btn-primary" href="./index.html">← Back to Live Workbench</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="notice-banner">
+      <span>
+        <strong>Estimated time:</strong> 30–40 minutes &nbsp;•&nbsp; <strong>Cost:</strong> $0 (works standalone in your browser + Node.js &ge; 20; optional target compilation uses the free non-commercial QNX Everywhere SDP 8.0 license).
+      </span>
+      <button id="cl-reset" class="btn" type="button">Reset Progress</button>
+    </div>
+
+    <div class="codelab-layout">
+      <aside class="step-nav" aria-label="Codelab Modules">
+        <div style="font-weight:700;font-size:13px;">Course Progress</div>
+        <div class="progress-track"><div id="cl-progress-fill" class="progress-fill" style="width:0%"></div></div>
+        <div id="cl-nav-list"></div>
+      </aside>
+
+      <article id="cl-content"></article>
+    </div>
+
+    <footer class="site-footer">
+      <span>NeutrinoLens Interactive Codelab — Companion markdown also in <code>CODELAB.md</code> (MIT)</span>
+      <span><a href="./index.html">Open NeutrinoLens Workbench</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'neutrinolens_codelab_v1';
+
+    const MODULES = [
+      {
+        num: 1,
+        title: 'QNX 8.0 Microkernel & Environment',
+        duration: '5 min',
+        summary: 'Understand QNX Neutrino 8.0 message-passing IPC, 256 priority levels, and host vs. target setup.',
+        body: [
+          'QNX Neutrino 8.0 runs device drivers, networking (`io-sock`), logging (`slogger2`), and applications as isolated user-space processes communicating via synchronous kernel IPC (`MsgSend`, `MsgReceive`, `MsgReply`).',
+          'For safety-critical scheduling, QNX 8.0 provides 256 thread priorities (`0` idle through `255` highest real-time). When a high-priority client calls `MsgSend()` into a server channel created with `ChannelCreate(0)`, the microkernel automatically enables priority inheritance: the server thread receives the client priority while serving the request.',
+          'To cross-compile the companion target probe (`qnx-target/ipc_probe.c`), source the QNX SDP 8.0 environment script on your host machine. To analyze captures on Windows, macOS, or Linux without SDP installed, use NeutrinoLens directly in the browser or via Node.js.'
+        ],
+        commands: [
+          { label: 'Host: verify Node.js >= 20 and run NeutrinoLens demo', code: 'node --version\nnpm run demo' },
+          { label: 'Optional Target SDP 8.0: source QNX host environment (Linux/macOS)', code: 'source ~/qnx800/qnxsdp-env.sh\nqcc -V' }
+        ],
+        tryLink: './index.html#trace',
+        tryLabel: 'Open Kernel Trace Analyzer',
+        quiz: {
+          q: 'Which networking manager replaced legacy QNX 7.x `io-pkt*` in QNX SDP 8.0?',
+          opts: ['io-net-legacy', 'io-sock (FreeBSD-based networking stack)', 'netd-posix', 'procnto-net'],
+          answer: 1,
+          explain: 'QNX 8.0 replaces io-pkt* with io-sock, using FreeBSD-derived devs-*.so and mods-*.so drivers. NeutrinoLens rule QNX-IFS-004 catches leftover io-pkt references automatically.'
+        }
+      },
+      {
+        num: 2,
+        title: 'Reproducing Priority Inversion',
+        duration: '6 min',
+        summary: 'Compare `ChannelCreate(0)` vs. `_NTO_CHF_FIXED_PRIORITY` using `qnx-target/ipc_probe.c`.',
+        body: [
+          'Unbounded priority inversion occurs when a high-priority thread (`brake_ctrl`, prio `63`) blocks waiting on a low-priority server (`sensor_hub`, prio `12`), while an unrelated medium-priority thread (`camera_inf`, prio `32`) preempts the CPU and starves the low-priority server.',
+          'In QNX 8.0, passing `_NTO_CHF_FIXED_PRIORITY` to `ChannelCreate()` disables priority inheritance on that channel — an easy misconfiguration during ports or legacy migrations. Our companion C program `qnx-target/ipc_probe.c` reproduces both modes and emits user trace events (`TraceEvent`) plus structured logs (`slog2f`).',
+          'Removing `_NTO_CHF_FIXED_PRIORITY` restores immediate kernel priority elevation so `sensor_hub` finishes its reply before `camera_inf` can preempt.'
+        ],
+        commands: [
+          { label: 'Cross-compile ipc_probe for QNX 8.0 x86_64 and aarch64le', code: 'cd qnx-target\nmake ARCH=x86_64\nmake ARCH=aarch64le' },
+          { label: 'Run fixed-priority inversion demo vs. priority-inheritance mode on target', code: '# Reproduce priority inversion (fixed priority channel)\n./ipc_probe --fixed-prio --iterations 20\n\n# Healthy mode (default priority inheritance)\n./ipc_probe --iterations 20' }
+        ],
+        tryLink: './index.html#trace',
+        tryLabel: 'Inspect Inversion in Workbench',
+        quiz: {
+          q: 'What happens when a QNX 8.0 server calls `ChannelCreate(_NTO_CHF_FIXED_PRIORITY)`?',
+          opts: [
+            'Server threads run at fixed priority 255',
+            'Priority inheritance on MsgSend() is disabled for that channel',
+            'IPC becomes asynchronous like MsgSendPulse()',
+            'APS budgets are doubled automatically'
+          ],
+          answer: 1,
+          explain: '_NTO_CHF_FIXED_PRIORITY prevents MsgReceive() threads from inheriting the sending client thread priority, exposing the server to preemption by medium-priority threads.'
+        }
+      },
+      {
+        num: 3,
+        title: 'Capturing & Analyzing Kernel Traces',
+        duration: '7 min',
+        summary: 'Capture `.kev` kernel events with `tracelogger`, convert with `traceprinter`, and diagnose Gantt slices.',
+        body: [
+          'Boot your development image with the instrumented microkernel `procnto-smp-instr` (NeutrinoLens rule `QNX-IFS-010` reminds you in development profile). Capture a bounded event trace with `tracelogger -s 3 -f /tmp/incident.kev`, then convert to deterministic text via `traceprinter -f /tmp/incident.kev > incident.txt`.',
+          'In NeutrinoLens Tab 1, compare the `ADAS Braking` reference trace against `Robotics Servo`. In the ADAS capture, `QNX-RT-001` flags `brake_loop` (prio 63) blocked on `hub_srv` (prio 12) while `cam_infer` (prio 32) executes on `CPU:00`, pushing `MsgSend` RTT to `1,820 µs` (`QNX-RT-003`). Meanwhile `IRQ 42` spikes to `330 µs` on `CPU:01` (`QNX-RT-002`).',
+          'In the healthy servo capture, `imu_dispatch` executes at inherited priority `60`, cutting IPC RTT to `140 µs` and keeping `IRQ 20` at `42 µs` with `0` anomalies.'
+        ],
+        commands: [
+          { label: 'On QNX 8.0 target: record a 3-second kernel trace and print to text', code: 'tracelogger -s 3 -f /tmp/incident.kev\ntraceprinter -f /tmp/incident.kev > /tmp/incident.txt' },
+          { label: 'On host: run NeutrinoLens CLI to emit SARIF 2.1.0 from traceprinter text', code: 'node bin/neutrinolens.mjs trace ./incident.txt --sarif > trace.sarif\nnode bin/neutrinolens.mjs trace ./incident.txt --slow-ipc-us 500' }
+        ],
+        tryLink: './index.html#trace',
+        tryLabel: 'Compare Both Reference Traces',
+        quiz: {
+          q: 'Why does NeutrinoLens flag `QNX-RT-002` when a hardware IRQ handler takes 330 µs?',
+          opts: [
+            'QNX 8.0 blocks hardware timers after 100 µs',
+            'Long kernel ISRs delay preemption; InterruptAttachEvent() + a dedicated IST keeps ISR latency short',
+            'IRQ 42 is reserved exclusively for sshd',
+            'traceprinter cannot parse hex timestamps above 300 µs'
+          ],
+          answer: 1,
+          explain: 'In QNX 8.0, InterruptAttachEvent() returns a pulse/event directly to a scheduled Interrupt Service Thread (IST), keeping hardware interrupts masked for the absolute minimum time.'
+        }
+      },
+      {
+        num: 4,
+        title: 'Hardening mkifs .build & Secpol',
+        duration: '7 min',
+        summary: 'Audit OS boot images with 12 static rules and compile a least-privilege security policy.',
+        body: [
+          'Every QNX 8.0 bootable Image File System (`.ifs`) is assembled by `mkifs` from a `.build` file. Misconfigurations introduced during bring-up — like world-writable `[perms=0777]` entries, forgotten `qconn` debug daemons, duplicate files, missing `secpolpush`, or leftover `io-pkt` drivers — create immediate production risk.',
+          'Switch to NeutrinoLens Tab 2 and compare `Legacy QNX 7.x-style` (`Grade D` under production profile) against `Hardened QNX 8.0` (`100/100 Grade A` under development profile). Also inspect `qnx-target/qnx8-qemu-x86_64.build` and `qnx-target/neutrinolens.secpol`.',
+          'Use the CLI `--emit-secpol` flag to scaffold a starter `secpolcompile` policy for every background daemon in your `.script`, then refine abilities during integration tests before locking down production.'
+        ],
+        commands: [
+          { label: 'Host: lint the shipped hardened QNX 8.0 QEMU buildfile', code: 'node bin/neutrinolens.mjs lint-ifs qnx-target/qnx8-qemu-x86_64.build --profile development\nnode bin/neutrinolens.mjs lint-ifs qnx-target/qnx8-qemu-x86_64.build --emit-secpol > starter.secpol' },
+          { label: 'Optional Target SDP 8.0: compile secpol and build bootable .ifs image', code: 'secpolcompile -i qnx-target/neutrinolens.secpol -o secpol.bin\nmkifs -v qnx-target/qnx8-qemu-x86_64.build qnx8-x86_64.ifs' }
+        ],
+        tryLink: './index.html#ifs',
+        tryLabel: 'Open mkifs .build Linter',
+        quiz: {
+          q: 'If `.script` calls `sched_aps BrakeCtrl 35 12`, what MUST precede `procnto-smp*` in `.bootstrap`?',
+          opts: ['[+raw]', '[module=aps]', '[perms=0777]', '[type=fifo]'],
+          answer: 1,
+          explain: 'Without [module=aps] attached to procnto-smp* in .bootstrap, the Adaptive Partitioning scheduler module is not linked into the microkernel and sched_aps fails at boot (rule QNX-IFS-005).'
+        }
+      },
+      {
+        num: 5,
+        title: 'Correlating slog2info & Designing APS',
+        duration: '7 min',
+        summary: 'Correlate user-space `slog2info` incidents with kernel anomalies and size APS budgets for overload safety.',
+        body: [
+          'Kernel traces tell you *when* a thread stalled; `slog2info` tells you *what* the application observed (frame sequence numbers, errno codes, watchdog margins). NeutrinoLens Tab 3 parses standard QNX `slog2info` severities (`SHUTDOWN` through `DEBUG2`) and automatically links severe entries within `±windowUs` of kernel trace anomalies.',
+          'Next, open Tab 4 (APS Budget Simulator). QNX 8.0 Adaptive Partitioning is **work-conserving**: under nominal load (`Robotics Arm`), unused CPU from idle partitions is redistributed by thread priority (`PathPlanner` climbs from 25% budget to 54% granted!). Under overload (`ADAS ECU`), a runaway `CameraInf` demanding `95%` CPU is clamped to its budget + slack (`24%`), guaranteeing `System` (`10%`) and `HMI_Diag` (`10%`) stay alive instead of starving at `0%` under strict-priority scheduling!',
+          'Finally, inspect the `Medical Pump` preset to see how `criticalDemandMs > criticalMs` triggers a critical-budget bankruptcy event under `CANCEL_BUDGET`.'
+        ],
+        commands: [
+          { label: 'On QNX 8.0 target: dump slog2 buffers and inspect live APS usage', code: 'slog2info -b brake_ctrl > /tmp/slog2.log\naps show -l' },
+          { label: 'On host: simulate all 3 built-in APS scenarios from the CLI', code: 'node bin/neutrinolens.mjs aps adas-braking-overload\nnode bin/neutrinolens.mjs aps robotics-slack-sharing\nnode bin/neutrinolens.mjs aps critical-bankruptcy' }
+        ],
+        tryLink: './index.html#aps',
+        tryLabel: 'Open APS Budget Simulator',
+        quiz: {
+          q: 'In QNX 8.0 APS, what happens to unused CPU budget from an idle partition during normal (non-overloaded) operation?',
+          opts: [
+            'It is forced to burn in the idle thread',
+            'It is freely redistributed to demanding partitions by highest running thread priority',
+            'It triggers a SYSTEM_REBOOT bankruptcy fault',
+            'It is permanently removed from the partition table'
+          ],
+          answer: 1,
+          explain: 'Unlike rigid time-division partitioning, QNX APS is work-conserving: free time is dynamically donated to ready threads by priority, while minimum budgets enforce deterministic isolation during overload.'
+        }
+      },
+      {
+        num: 6,
+        title: 'Automating QNX Checks in GitHub CI',
+        duration: '5 min',
+        summary: 'Export SARIF 2.1.0 for GitHub Code Scanning and Markdown briefs for pull requests.',
+        body: [
+          'Host-side static verification pays off most when every pull request modifying a `.build` file or regression trace runs automatically on Linux/Windows/macOS GitHub Actions runners — with zero hardware-in-the-loop required for fast PR feedback.',
+          'Use `neutrinolens report --format sarif` to generate spec-compliant **SARIF 2.1.0** referencing exact `.build` line numbers (`QNX-IFS-*`) and real-time trace anomalies (`QNX-RT-*`). Upload the resulting file with `github/codeql-action/upload-sarif@v3` to surface inline PR annotations in GitHub Security → Code Scanning.',
+          'Congratulations! Head to Tab 5 to download a live SARIF, Markdown, or JSON bundle combining all four NeutrinoLens analyzers.'
+        ],
+        commands: [
+          { label: 'Generate combined SARIF 2.1.0 and Markdown CI reports', code: 'node bin/neutrinolens.mjs report \\\n  --ifs qnx-target/qnx8-qemu-x86_64.build \\\n  --aps adas-braking-overload \\\n  --profile production \\\n  --format sarif > neutrinolens.sarif\n\nnode bin/neutrinolens.mjs report \\\n  --ifs qnx-target/qnx8-qemu-x86_64.build \\\n  --aps adas-braking-overload \\\n  --format md > neutrinolens-report.md' },
+          { label: 'GitHub Actions step snippet for Code Scanning', code: '- name: Upload NeutrinoLens SARIF\n  uses: github/codeql-action/upload-sarif@v3\n  with:\n    sarif_file: neutrinolens.sarif' }
+        ],
+        tryLink: './index.html#export',
+        tryLabel: 'Open CI Exports Tab',
+        quiz: {
+          q: 'Which standard output format allows NeutrinoLens findings to render directly inside GitHub Code Scanning?',
+          opts: ['INI 1.0', 'SARIF 2.1.0', 'BMP', 'YAML-RPC'],
+          answer: 1,
+          explain: 'SARIF 2.1.0 (Static Analysis Results Interchange Format) is natively ingested by GitHub Code Scanning and displays rule IDs, severities, remediation hints, and exact buildfile line numbers.'
+        }
+      }
+    ];
+
+    function esc(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtInline(text) {
+      return esc(text)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return { active: 1, done: [], answers: {} };
+    }
+
+    function saveState(st) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch {}
+    }
+
+    let state = loadState();
+
+    function render() {
+      const doneSet = new Set(state.done || []);
+      const pct = Math.round((doneSet.size / MODULES.length) * 100);
+      document.getElementById('cl-badge').textContent = `${doneSet.size} / ${MODULES.length} Completed`;
+      document.getElementById('cl-progress-fill').style.width = `${pct}%`;
+
+      const navEl = document.getElementById('cl-nav-list');
+      navEl.innerHTML = MODULES.map((m) => {
+        const isDone = doneSet.has(m.num);
+        const isActive = state.active === m.num;
+        return `<button class="step-nav-item ${isActive ? 'active' : ''} ${isDone ? 'done' : ''}" data-step="${m.num}" type="button">
+          <span class="step-num">${isDone ? '✓' : m.num}</span>
+          <span>${esc(m.title)}</span>
+        </button>`;
+      }).join('');
+
+      navEl.querySelectorAll('[data-step]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.active = Number(btn.dataset.step);
+          saveState(state);
+          render();
+        });
+      });
+
+      const mod = MODULES.find((m) => m.num === state.active) || MODULES[0];
+      const isDone = doneSet.has(mod.num);
+      const chosen = state.answers[mod.num];
+
+      const cmdsHtml = mod.commands.map((c, idx) => `
+        <div class="copy-row">
+          <span class="muted"><strong>${esc(c.label)}</strong></span>
+          <button class="btn cl-copy" data-cmd="${idx}" type="button">Copy</button>
+        </div>
+        <pre class="code-out">${esc(c.code)}</pre>
+      `).join('');
+
+      const quizOpts = mod.quiz.opts.map((opt, idx) => {
+        let cls = 'quiz-opt';
+        if (chosen !== undefined) {
+          if (idx === mod.quiz.answer) cls += ' correct';
+          else if (idx === chosen) cls += ' wrong';
+        }
+        return `<button class="${cls}" data-opt="${idx}" type="button">${String.fromCharCode(65 + idx)}. ${fmtInline(opt)}</button>`;
+      }).join('');
+
+      const quizFeedback = chosen === undefined
+        ? ''
+        : `<div class="alert-rec" style="margin-top:8px;color:${chosen === mod.quiz.answer ? 'var(--green)' : 'var(--amber)'}">
+            <strong>${chosen === mod.quiz.answer ? 'Correct!' : 'Review:'}</strong> ${fmtInline(mod.quiz.explain)}
+          </div>`;
+
+      document.getElementById('cl-content').innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <span class="pill-badge">Module ${mod.num} of ${MODULES.length} • ${esc(mod.duration)}</span>
+              <h2 style="margin-top:8px;font-size:20px;">${esc(mod.title)}</h2>
+              <div class="muted">${fmtInline(mod.summary)}</div>
+            </div>
+            <div class="controls">
+              <a class="btn btn-amber" href="${esc(mod.tryLink)}">${esc(mod.tryLabel)} →</a>
+              <button id="cl-toggle-done" class="btn ${isDone ? '' : 'btn-primary'}" type="button">
+                ${isDone ? '✓ Completed (Undo)' : 'Mark Module Complete'}
+              </button>
+            </div>
+          </div>
+          ${mod.body.map((p) => `<p style="margin:10px 0;">${fmtInline(p)}</p>`).join('')}
+          ${cmdsHtml}
+          <div class="quiz-box">
+            <div style="font-weight:700;font-size:13px;">Checkpoint Quiz</div>
+            <div style="margin-top:4px;">${fmtInline(mod.quiz.q)}</div>
+            ${quizOpts}
+            ${quizFeedback}
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:16px;">
+            <button id="cl-prev" class="btn" type="button" ${mod.num === 1 ? 'disabled' : ''}>← Previous</button>
+            <button id="cl-next" class="btn btn-primary" type="button" ${mod.num === MODULES.length ? 'disabled' : ''}>Next Module →</button>
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll('.cl-copy').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const text = mod.commands[Number(btn.dataset.cmd)].code;
+          try {
+            await navigator.clipboard.writeText(text);
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+          } catch {
+            btn.textContent = 'Select manually';
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-opt]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pick = Number(btn.dataset.opt);
+          state.answers[mod.num] = pick;
+          if (pick === mod.quiz.answer && !doneSet.has(mod.num)) {
+            doneSet.add(mod.num);
+            state.done = [...doneSet].sort((a, b) => a - b);
+          }
+          saveState(state);
+          render();
+        });
+      });
+
+      document.getElementById('cl-toggle-done').addEventListener('click', () => {
+        if (doneSet.has(mod.num)) doneSet.delete(mod.num);
+        else doneSet.add(mod.num);
+        state.done = [...doneSet].sort((a, b) => a - b);
+        saveState(state);
+        render();
+      });
+
+      const prevBtn = document.getElementById('cl-prev');
+      if (mod.num > 1) {
+        prevBtn.addEventListener('click', () => { state.active = mod.num - 1; saveState(state); render(); });
+      }
+      const nextBtn = document.getElementById('cl-next');
+      if (mod.num < MODULES.length) {
+        nextBtn.addEventListener('click', () => { state.active = mod.num + 1; saveState(state); render(); });
+      }
+    }
+
+    document.getElementById('cl-reset').addEventListener('click', () => {
+      state = { active: 1, done: [], answers: {} };
+      saveState(state);
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
